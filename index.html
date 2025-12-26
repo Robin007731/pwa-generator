@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Generador PWA desde GitHub / Vercel</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            background: #0f0f0f;
+            color: #fff;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        form {
+            max-width: 440px;
+            margin: auto;
+            background: #1c1c1c;
+            padding: 20px;
+            border-radius: 12px;
+        }
+
+        label {
+            display: block;
+            margin-top: 12px;
+        }
+
+        input,
+        button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 6px;
+            border-radius: 6px;
+            border: none;
+        }
+
+        button {
+            background: #4caf50;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        .notice {
+            font-size: 13px;
+            opacity: 0.8;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🚀 Generar App desde GitHub o Vercel</h1>
+
+    <form id="form">
+        <label>Nombre de la app</label>
+        <input id="name" required>
+
+        <label>URL del proyecto</label>
+        <input id="source" placeholder="https://miapp.vercel.app o https://github.com/user/repo" required>
+
+        <label>Color principal</label>
+        <input type="color" id="color" value="#000000">
+
+        <label>Icono (imagen)</label>
+        <input type="file" id="icon" accept="image/*" required>
+
+        <button>Generar App</button>
+
+        <div class="notice">
+            ✔ Soporta Vercel, Netlify y GitHub Pages<br>
+            ❌ Repos sin deploy NO ejecutan apps
+        </div>
+    </form>
+
+    <script>
+        document.getElementById("form").addEventListener("submit", async e => {
+            e.preventDefault()
+
+            const name = document.getElementById("name").value.trim()
+            const srcInput = document.getElementById("source").value.trim()
+            const color = document.getElementById("color").value
+            const iconFile = document.getElementById("icon").files[0]
+
+            let appURL = srcInput
+
+            // Detectar repos GitHub
+            if (srcInput.includes("github.com") && !srcInput.includes(".github.io")) {
+                const parts = srcInput.replace("https://github.com/", "").split("/")
+                appURL = `https://${parts[0]}.github.io/${parts[1]}`
+                alert("Repositorio detectado.\nSe usará GitHub Pages:\n" + appURL)
+            }
+
+            const iconBlob = await resizeImage(iconFile)
+            const zip = new JSZip()
+
+            zip.file("index.html", `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>${name}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="${color}">
+<style>
+html,body,iframe{margin:0;width:100%;height:100%;border:none}
+</style>
+</head>
+<body>
+<iframe src="${appURL}"></iframe>
+<script>
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./service-worker.js')
+}
+    </script>
+</body>
+
+</html>`)
+
+zip.file("manifest.json", JSON.stringify({
+name,
+short_name: name,
+start_url: "./",
+display: "standalone",
+background_color: color,
+theme_color: color,
+icons: [{ src:"icon.png", sizes:"512x512", type:"image/png" }]
+}, null, 2))
+
+zip.file("service-worker.js", `
+self.addEventListener('fetch', e=>{
+e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)))
+})
+`)
+
+zip.file("icon.png", iconBlob)
+
+const blob = await zip.generateAsync({type:"blob"})
+saveAs(blob, name.replace(/\s+/g,"_") + "_APP.zip")
+})
+
+function resizeImage(file){
+return new Promise(res=>{
+const img=new Image()
+const r=new FileReader()
+r.onload=()=>img.src=r.result
+r.readAsDataURL(file)
+img.onload=()=>{
+const c=document.createElement('canvas')
+c.width=c.height=512
+c.getContext('2d').drawImage(img,0,0,512,512)
+c.toBlob(res,'image/png')
+}
+})
+}
+</script>
+
+</body>
+
+</html>
